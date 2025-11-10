@@ -42,6 +42,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateAssessmentQuestions, AssessmentQuestionsOutput } from '@/ai/flows/ai-assessment-generation';
 import { recommendUndergraduateOptions, UndergraduateOptionsOutput } from '@/ai/flows/undergraduate-career-advisor';
 import { Progress } from '@/components/ui/progress';
+import { useUser } from '@/firebase';
 
 const degreeData: Record<string, Record<string, Record<string, { skills: string[] }>>> = {
   Science: {
@@ -137,6 +138,7 @@ type View = 'academic' | 'skills' | 'assessmentChoice' | 'assessment' | 'loading
 export default function UndergraduatePage() {
   const { toast } = useToast();
   const router = useRouter();
+  const { user } = useUser();
   const [view, setView] = React.useState<View>('academic');
   const [isLoading, setIsLoading] = React.useState(false);
   const [academicData, setAcademicData] = React.useState<AcademicFormValues | null>(null);
@@ -242,15 +244,23 @@ export default function UndergraduatePage() {
     setView('loading');
     setIsLoading(true);
     try {
-      // Save all data to localStorage before getting recommendations
-      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-      const updatedUser = {
-        ...currentUser,
-        academics: academicData,
-        skills: skillsData,
-        assessmentScore: score,
-      };
-      localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+      // Save all data to MongoDB before getting recommendations
+      if (user && user.email) {
+        const updateData = {
+          email: user.email,
+          academics: academicData,
+          skills: skillsData,
+          assessmentScore: score,
+        };
+
+        await fetch('/api/users/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updateData),
+        });
+      }
 
       const result = await recommendUndergraduateOptions({
         academics: academicData,

@@ -112,37 +112,42 @@ export default function PersonalInformationPage() {
         // Update Firebase Auth profile
         await updateProfile(user, { displayName: data.fullName });
 
-        // NOTE: We're using localStorage to persist additional user info for this prototype
-        const users = JSON.parse(localStorage.getItem('users') || '[]');
-        const userIndex = users.findIndex((u: any) => u.email === user.email);
-        
+        // Save to MongoDB via API
         const updatedInfo = {
-            ...data,
+            email: user.email,
+            fullName: data.fullName,
+            displayName: data.fullName,
+            gender: data.gender,
             dob,
+            phone: data.phone,
+            linkedin: data.linkedin || '',
+            github: data.github || '',
+            userType: data.userType,
+            interests: data.interests,
             personalInfoCompleted: true
         };
 
-        if (userIndex !== -1) {
-            users[userIndex] = { ...users[userIndex], ...updatedInfo };
-        } else {
-            // This case handles users who signed up but somehow missed the initial localStorage write
-            users.push({ email: user.email, ...updatedInfo });
+        const response = await fetch('/api/users/profile', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(updatedInfo),
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || 'Failed to save profile');
         }
-        localStorage.setItem('users', JSON.stringify(users));
-        localStorage.setItem('currentUser', JSON.stringify({
-            ...JSON.parse(localStorage.getItem('currentUser') || '{}'),
-            ...updatedInfo,
-            displayName: data.fullName,
-        }));
-      
+
         toast({
           title: 'Profile Saved!',
           description: 'Your personal details have been updated.',
         });
         router.push('/');
 
-    } catch (error) {
-       toast({ variant: 'destructive', title: 'Error', description: 'Could not save your details.' });
+    } catch (error: any) {
+       toast({ variant: 'destructive', title: 'Error', description: error.message || 'Could not save your details.' });
     } finally {
         setIsLoading(false);
     }

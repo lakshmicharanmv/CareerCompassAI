@@ -77,15 +77,25 @@ export default function SignUpPage() {
       const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
       await updateProfile(userCredential.user, { displayName: data.name });
 
-      // Save initial user details to localStorage
-      const users = JSON.parse(localStorage.getItem('users') || '[]');
-      const newUser = {
-        email: data.email,
-        fullName: data.name,
-        personalInfoCompleted: false,
-      };
-      users.push(newUser);
-      localStorage.setItem('users', JSON.stringify(users));
+      // Save initial user details to MongoDB
+      const response = await fetch('/api/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: data.email,
+          fullName: data.name,
+          displayName: data.name,
+          personalInfoCompleted: false,
+        }),
+      });
+
+      if (!response.ok && response.status !== 409) {
+        // 409 means user already exists, which is fine
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to create user profile');
+      }
 
       toast({
         title: "Account created successfully!",

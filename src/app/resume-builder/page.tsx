@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '@/components/ui/separator';
 import { enhanceResumeDetails, ResumeDetailsInput, ResumeDetailsOutput } from '@/ai/flows/ai-resume-enhancer';
+import { useUser } from '@/firebase';
 
 // ----------------------- SCHEMAS -----------------------
 const educationSchema = z.object({
@@ -64,6 +65,7 @@ type FormValues = z.infer<typeof formSchema>;
 export default function ResumeBuilderPage() {
   const { toast } = useToast();
   const router = useRouter();
+  const { user, aac, isLoading: isUserLoading } = useUser();
   const [isLoading, setIsLoading] = React.useState(false);
   const [isDataLoaded, setIsDataLoaded] = React.useState(false);
   const flowType = Cookies.get('resumeFlow');
@@ -93,44 +95,83 @@ export default function ResumeBuilderPage() {
 
   // ----------------------- PREFILL DATA -----------------------
   React.useEffect(() => {
-    const user = JSON.parse(localStorage.getItem('currentUser') || '{}');
-    if (user && user.email) {
-      const defaultEducation = user.education || [{ degree: '', institution: '', year: '', score: '' }];
+    if (isUserLoading) return;
+    
+    if (!user) {
+      router.push('/signin');
+      return;
+    }
+
+    if (aac && aac.email) {
+      const defaultEducation = aac.education || [{ degree: '', institution: '', year: '', score: '' }];
 
       form.reset({
-        fullName: user.name || user.fullName || '',
-        email: user.email || '',
-        phone: user.phone || '',
-        linkedin: user.linkedin || '',
-        github: user.github || '',
-        professionalTitle: user.professionalTitle || (flowType === 'professional' ? 'Experienced Professional' : 'Aspiring Graduate'),
-        careerObjective: user.careerObjective || 'Seeking a challenging role in a dynamic organization to leverage my skills.',
+        fullName: aac.fullName || user.displayName || '',
+        email: aac.email || user.email || '',
+        phone: aac.phone || '',
+        linkedin: aac.linkedin || '',
+        github: aac.github || '',
+        professionalTitle: aac.professionalTitle || (flowType === 'professional' ? 'Experienced Professional' : 'Aspiring Graduate'),
+        careerObjective: aac.careerObjective || 'Seeking a challenging role in a dynamic organization to leverage my skills.',
         education: defaultEducation.length > 0 ? defaultEducation : [{ degree: '', institution: '', year: '', score: '' }],
-        workExperience: user.workExperience || [],
-        projects: user.projects || [],
-        technicalSkills: user.skills?.technical || '',
-        softSkills: user.skills?.soft || '',
-        extracurricular: user.extracurricular || '',
+        workExperience: aac.workExperience || [],
+        projects: aac.projects || [],
+        technicalSkills: aac.skills?.technical || '',
+        softSkills: aac.skills?.soft || '',
+        extracurricular: aac.extracurricular || '',
       });
       setIsDataLoaded(true);
-    } else {
-      router.push('/signin');
+    } else if (user) {
+      // User exists but no profile data yet, set defaults
+      form.reset({
+        fullName: user.displayName || '',
+        email: user.email || '',
+        phone: '',
+        linkedin: '',
+        github: '',
+        professionalTitle: flowType === 'professional' ? 'Experienced Professional' : 'Aspiring Graduate',
+        careerObjective: 'Seeking a challenging role in a dynamic organization to leverage my skills.',
+        education: [{ degree: '', institution: '', year: '', score: '' }],
+        workExperience: [],
+        projects: [],
+        technicalSkills: '',
+        softSkills: '',
+        extracurricular: '',
+      });
+      setIsDataLoaded(true);
     }
-  }, [form, router, flowType]);
+  }, [isUserLoading, user, aac, form, router, flowType]);
 
   // ----------------------- SAVE DETAILS -----------------------
-  const saveDetails = (data: FormValues) => {
+  const saveDetails = async (data: FormValues) => {
+    if (!user || !user.email) {
+      toast({ variant: 'destructive', title: 'Error', description: 'You must be signed in to save details.' });
+      return;
+    }
+
     try {
-      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-      const updatedUser = { 
-        ...currentUser, 
-        ...data, 
-        skills: { technical: data.technicalSkills, soft: data.softSkills } 
+      const updateData = {
+        email: user.email,
+        ...data,
+        skills: { technical: data.technicalSkills, soft: data.softSkills }
       };
-      localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+
+      const response = await fetch('/api/users/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updateData),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to save details');
+      }
+
       toast({ title: 'Details Saved!', description: 'Your information has been successfully saved.' });
-    } catch (error) {
-       toast({ variant: 'destructive', title: 'Error Saving!', description: 'Could not save your details.' });
+    } catch (error: any) {
+      toast({ variant: 'destructive', title: 'Error Saving!', description: error.message || 'Could not save your details.' });
     }
   };
 
@@ -320,7 +361,7 @@ export default function ResumeBuilderPage() {
   // ----------------------- HANDLE PDF GENERATION -----------------------
   const handleGeneratePdf = async (data: FormValues) => {
     setIsLoading(true);
-    saveDetails(data);
+    await saveDetails(data);
     toast({ title: 'Enhancing resume with AI...', description: 'Our expert AI is polishing your resume. Please wait.' });
     try {
       const enhancedData = await enhanceResumeDetails(data as ResumeDetailsInput);
@@ -328,7 +369,7 @@ export default function ResumeBuilderPage() {
       if (enhancedData) {
         const validatedData = formSchema.parse({ ...data, ...enhancedData });
         form.reset(validatedData);
-        saveDetails(validatedData);
+        await saveDetails(validatedData);
         generatePdf(validatedData);
         toast({ title: 'Resume Generated!', description: 'Your AI-enhanced PDF has been downloaded.' });
       } else {
@@ -343,7 +384,7 @@ export default function ResumeBuilderPage() {
   };
 
   // ----------------------- UI -----------------------
-  if (!isDataLoaded) {
+  if (isUserLoading || !isDataLoaded) {
     return <div className="flex items-center justify-center min-h-screen"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>;
   }
 

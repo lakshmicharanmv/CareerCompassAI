@@ -15,11 +15,28 @@ export function useUser() {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setUser(user);
       if (user) {
-        // Reload user data from localStorage when auth state changes.
-        // This ensures we have the latest profile info after updates.
-        const storedUser = localStorage.getItem('currentUser');
-        if (storedUser) {
-            setAac(JSON.parse(storedUser));
+        // Fetch user data from MongoDB when auth state changes
+        try {
+          const response = await fetch(`/api/users/profile?email=${encodeURIComponent(user.email || '')}`);
+          if (response.ok) {
+            const userData = await response.json();
+            setAac(userData);
+          } else {
+            // User doesn't exist in MongoDB yet, set minimal data
+            setAac({
+              email: user.email,
+              displayName: user.displayName,
+              fullName: user.displayName || '',
+            });
+          }
+        } catch (error) {
+          console.error('Error fetching user profile:', error);
+          // Fallback to minimal data on error
+          setAac({
+            email: user.email,
+            displayName: user.displayName,
+            fullName: user.displayName || '',
+          });
         }
       } else {
         setAac(null);

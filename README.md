@@ -30,7 +30,8 @@
     -   **AI Model**: **Google Gemini 1.5 Pro & Flash**
     -   **Server Environment**: **Node.js** (via Next.js)
 -   **Data Persistence**:
-    -   The application uses the browser's **local storage** to simulate a database for user data, allowing for rapid prototyping without a full backend setup.
+    -   **MongoDB**: User profile data, personal information, resume details, and career assessments are stored in MongoDB.
+    -   The application uses MongoDB for persistent data storage, providing a scalable and reliable backend for user data.
 
 ---
 
@@ -55,15 +56,18 @@
     ```
 
 3.  **Set up environment variables:**
-    -   Create a `.env` file in the root of the project by copying the `.env.example` file.
-    -   ```bash
-        cp .env.example .env
-        ```
-    -   Add your Google Gemini API key to the `.env` file:
+    -   Create a `.env` file in the root of the project.
+    -   Add the following environment variables to the `.env` file:
         ```env
         GEMINI_API_KEY=your_google_gemini_api_key_here
+        MONGODB_URI=your_mongodb_connection_string_here
+        MONGODB_DB_NAME=career_compass_ai
         ```
-    -   You can get an API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+    -   You can get a Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+    -   For MongoDB, you can:
+        -   Use [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) (free tier available) for cloud hosting
+        -   Or use a local MongoDB instance (connection string: `mongodb://localhost:27017`)
+    -   The `MONGODB_DB_NAME` is optional and defaults to `career_compass_ai` if not provided.
 
 ### Running the Application
 

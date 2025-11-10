@@ -23,6 +23,7 @@ import { getProfessionalAdvice, ProfessionalCareerAdvisorOutput } from '@/ai/flo
 import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
+import { useUser } from '@/firebase';
 
 const workExperienceSchema = z.object({
   role: z.string().min(1, 'Role is required'),
@@ -55,6 +56,7 @@ const goals = [
 export default function ProfessionalPage() {
   const { toast } = useToast();
   const router = useRouter();
+  const { user } = useUser();
   const [step, setStep] = React.useState<Step>('form');
   const [isLoading, setIsLoading] = React.useState(false);
   const [formData, setFormData] = React.useState<FormValues | null>(null);
@@ -139,16 +141,24 @@ export default function ProfessionalPage() {
     setIsLoading(true);
     setApiError(null);
     try {
-      // Save data to localStorage
-      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-      const updatedUser = {
-        ...currentUser,
-        workExperience: formData.workExperience,
-        currentIndustry: formData.currentIndustry,
-        careerGoals: formData.careerGoals,
-        assessmentScore: score,
-      };
-      localStorage.setItem('currentUser', JSON.stringify(updatedUser));
+      // Save data to MongoDB
+      if (user && user.email) {
+        const updateData = {
+          email: user.email,
+          workExperience: formData.workExperience,
+          currentIndustry: formData.currentIndustry,
+          careerGoals: formData.careerGoals,
+          assessmentScore: score,
+        };
+
+        await fetch('/api/users/profile', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updateData),
+        });
+      }
 
       const result: RecommendationOutput = await getProfessionalAdvice({
         ...formData,
